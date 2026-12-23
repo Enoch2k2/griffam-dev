@@ -96,14 +96,14 @@ button:focus-visible {
   box-shadow: 10px 10px 0 var(--accent);
   border-radius: 20px;
 }
-.hero-with-portrait figcaption {
+.hero-with-portrait .owner-portrait figcaption {
   position: absolute;
   inset: auto 0 0;
   padding: 56px 24px 22px;
-  background: linear-gradient(transparent, rgb(7 16 18 / 92%) 75%);
+  background: linear-gradient(transparent, rgb(7 16 18 / 86%) 48%, rgb(7 16 18 / 96%));
   color: white;
 }
-.hero-with-portrait figcaption span {
+.hero-with-portrait .owner-portrait figcaption span {
   color: #eef4f1;
   margin-top: 2px;
 }
@@ -314,8 +314,11 @@ h3 {
   color: inherit;
   margin-bottom: 14px;
 }
-.closing .eyebrow::before {
+.shell .closing .eyebrow::before {
   background: currentColor;
+}
+.shell .closing .button.secondary:focus-visible {
+  outline-color: var(--on-primary);
 }
 .shell .closing .button.secondary {
   color: var(--foreground);
@@ -606,6 +609,8 @@ h3 {
   }
   .header-actions {
     gap: 6px;
+    width: 100%;
+    justify-content: space-between;
   }
 }
 

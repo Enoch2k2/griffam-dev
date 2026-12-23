@@ -20,8 +20,8 @@ export default function Services() {
         <li><strong>Agree on scope.</strong> We identify priorities, constraints, and a practical first milestone before committing to the work.</li>
         <li><strong>Build and review.</strong> Work progresses in reviewable steps, with testing and feedback along the way.</li>
       </ol>
-      <p className="body-copy">Pricing and timing depend on the scope. The initial project discovery call is free and lasts 30 minutes; online scheduling is still in development.</p>
-      <div className="actions"><Link className="button" href="/contact">Discuss your project ↗</Link><Link href="/work">Explore my work</Link></div>
+      <p className="body-copy">Pricing and timing depend on the scope. Book a free 30-minute Zoom call to talk through your project.</p>
+      <div className="actions"><Link className="button" href="/book">Book a free call ↗</Link><Link href="/contact">Send a project inquiry</Link></div>
     </section>
   </section>;
 }

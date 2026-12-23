@@ -14,12 +14,12 @@ const areas = [
     title: "AI, in practice",
     text: "A chess opponent you can talk to. An interactive AI demo, planned for launch.",
     href: "/work/chess",
-    label: "Explore the chess demo",
+    label: "Chess preview",
   },
   {
     number: "03",
     title: "Learn together",
-    text: "Articles, coding videos, and a future home for one-to-one mentorship.",
+    text: "Read my engineering blog and see what’s planned for coding videos and mentoring.",
     href: "/learn",
     label: "Explore learning",
   },
@@ -36,8 +36,8 @@ export default function Home() {
             <span>Built from end to end.</span>
           </h1>
           <p className="lead">
-            I’m Enoch, the engineer behind GriffamDev. I build web applications,
-            custom tools, and AI-powered experiences.
+            I’m Enoch Griffith. I build web applications and custom tools for
+            small businesses and engineering teams.
           </p>
           <div className="actions">
             <Link className="button" href="/work">
