@@ -29,9 +29,7 @@ export default function Home() {
     <>
       <section className="hero hero-with-portrait">
         <div>
-          <p className="eyebrow">
-            {site.owner} / {site.title}
-          </p>
+          <p className="eyebrow">{site.title}</p>
           <h1>
             Thoughtful software.
             <br />
@@ -49,10 +47,6 @@ export default function Home() {
               Meet the engineer →
             </Link>
           </div>
-          <p className="preview-note">
-            Explore selected projects and get in touch. Booking and learning
-            experiences are in development.
-          </p>
         </div>
         <OwnerPortrait />
       </section>
