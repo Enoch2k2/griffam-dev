@@ -30,9 +30,9 @@ export default function Work() {
       <p className="body-copy">This website is an ongoing full-stack project: a public home for my work, backed by custom tooling for running a freelance business.</p>
       <dl className="project-facts">
         <div><dt>My role</dt><dd>Full Stack Software Engineer</dd></div>
-        <div><dt>Built so far</dt><dd>Responsive public pages, light and dark themes, Google owner authentication, and a PostgreSQL foundation.</dd></div>
+        <div><dt>Built so far</dt><dd>A blog editor, a custom booking calendar, automatic Zoom meetings, and email reminders.</dd></div>
         <div><dt>Technology</dt><dd>Next.js, React, TypeScript, PostgreSQL, Drizzle, Better Auth, Render, and Neon.</dd></div>
-        <div><dt>Coming next</dt><dd>Custom publishing, Google Calendar booking, and playable chess with AI conversation.</dd></div>
+        <div><dt>Coming next</dt><dd>Appointment rescheduling and a chess opponent you can chat with.</dd></div>
       </dl>
       <div className="actions"><a href="https://github.com/Enoch2k2/griffam-dev" target="_blank" rel="noopener noreferrer">Explore the repository ↗</a><Link href="/work/chess">About the planned chess demo</Link></div>
     </article>

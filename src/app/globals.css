@@ -48,7 +48,7 @@ button:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 30px 0;
+  padding: 22px 0;
   border-bottom: 1px solid var(--line);
 }
 .brand-wordmark {
@@ -61,13 +61,51 @@ button:focus-visible {
 }
 .hero.hero-with-portrait, .about-with-portrait {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 340px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(30vw, 360px));
   align-items: center;
-  gap: 56px;
+  gap: clamp(28px, 4vw, 56px);
   max-width: none;
 }
 .hero-with-portrait h1 {
-  font-size: clamp(40px, 5vw, 64px);
+  font-size: clamp(38px, 5.25vw, 68px);
+  letter-spacing: -0.055em;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.hero-with-portrait .lead {
+  max-width: 52ch;
+  text-wrap: pretty;
+}
+.shell .eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: 26px;
+  height: 2px;
+  margin-right: 12px;
+  vertical-align: middle;
+  background: var(--neon-cyan, var(--highlight));
+}
+.hero-with-portrait h1 span {
+  font-family: Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.045em;
+}
+.hero-with-portrait .owner-portrait {
+  position: relative;
+  box-shadow: 10px 10px 0 var(--accent);
+  border-radius: 20px;
+}
+.hero-with-portrait .owner-portrait figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 56px 24px 22px;
+  background: linear-gradient(transparent, rgb(7 16 18 / 86%) 48%, rgb(7 16 18 / 96%));
+  color: white;
+}
+.hero-with-portrait .owner-portrait figcaption span {
+  color: #eef4f1;
+  margin-top: 2px;
 }
 .owner-portrait {
   margin: 0;
@@ -128,7 +166,7 @@ button:focus-visible {
   padding: 12px 16px;
 }
 .hero {
-  padding: 90px 0 70px;
+  padding: clamp(54px, 6vw, 84px) 10px clamp(64px, 7vw, 96px) 0;
   max-width: 980px;
 }
 .eyebrow {
@@ -165,14 +203,8 @@ h1 span {
 .text-link {
   font-size: 14px;
 }
-.preview-note {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--muted);
-  margin-top: 38px;
-}
 .overview {
-  padding: 38px 0 65px;
+  padding: 48px 0 65px;
   border-top: 1px solid var(--line);
 }
 .section-heading {
@@ -199,8 +231,9 @@ h2 {
 }
 .feature {
   border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 26px;
+  border-radius: 16px;
+  padding: clamp(20px, 2.5vw, 32px);
+  background: color-mix(in srgb, var(--background), white 55%);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -226,20 +259,76 @@ h3 {
   margin: 15px 0 30px;
 }
 .feature a {
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
   margin-top: auto;
+}
+.overview .number {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.overview .number::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.25;
+}
+.overview .feature:is(:hover, :focus-within) {
+  border-color: var(--glow, var(--highlight));
+}
+.site-header nav a, .site-footer nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.shell .button:hover {
+  text-decoration: none;
+  background: color-mix(in srgb, var(--primary), var(--on-primary) 14%);
+}
+.shell .button.secondary:hover {
+  background: var(--accent);
+}
+.shell .text-link {
+  text-decoration: underline;
+  text-decoration-color: var(--highlight);
+  text-underline-offset: 6px;
+}
+.shell .text-link:hover {
+  text-decoration-thickness: 2px;
 }
 .closing {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 48px 0;
-  border-top: 1px solid var(--line);
+  padding: clamp(26px, 4vw, 52px);
+  background: var(--primary);
+  color: var(--on-primary);
+  border-radius: 18px;
+  margin-bottom: 56px;
 }
-.closing .eyebrow {
+.shell .closing .eyebrow {
+  color: inherit;
   margin-bottom: 14px;
 }
+.shell .closing .eyebrow::before {
+  background: currentColor;
+}
+.shell .closing .button.secondary:focus-visible {
+  outline-color: var(--on-primary);
+}
+.shell .closing .button.secondary {
+  color: var(--foreground);
+  background: var(--background);
+  border-color: transparent;
+}
+.shell .closing .button.secondary:hover {
+  background: var(--accent);
+}
+
 .site-footer {
   padding: 32px 0;
   border-top: 1px solid var(--line);
@@ -336,7 +425,21 @@ h3 {
     gap: 12px;
   }
   .hero {
-    padding: 60px 0 45px;
+    padding: 42px 0 52px;
+  }
+  .hero-with-portrait h1 {
+    font-size: clamp(28px, 9vw, 54px);
+  }
+  .owner-portrait {
+    justify-self: center;
+    width: calc(100% - 20px);
+  }
+  .hero-with-portrait img {
+    aspect-ratio: 1 / 1;
+    object-position: center 35%;
+  }
+  .hero .actions {
+    gap: 18px;
   }
   h1 {
     letter-spacing: -1.8px;
@@ -462,14 +565,52 @@ h3 {
     justify-content: space-between;
   }
 }
-@media (max-width: 480px) {
-  .header-actions {
-    width: 100%;
-    justify-content: space-between;
+@media (max-width: 540px) {
+  .site-header {
     gap: 8px;
+    padding: 14px 0 6px;
+  }
+  .site-header .brand-wordmark {
+    font-size: clamp(17px, 5vw, 22px);
+  }
+  .header-actions {
+    gap: 10px;
+    font-size: 13px;
+  }
+  .header-actions .theme-toggle {
+    width: 44px;
+    justify-content: center;
+  }
+  .header-actions .theme-toggle span:last-child,
+  .header-actions .button span {
+    display: none;
   }
   .header-actions .button {
-    gap: 10px;
+    padding: 12px 10px;
+  }
+  .hero .eyebrow {
+    letter-spacing: 1.2px;
+    margin-bottom: 18px;
+  }
+  .hero .actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .hero .button {
+    width: 100%;
+  }
+  .hero .text-link {
+    align-self: center;
+  }
+}
+@media (max-width: 359px) {
+  .shell {
+    padding-inline: 14px;
+  }
+  .header-actions {
+    gap: 6px;
+    width: 100%;
+    justify-content: space-between;
   }
 }
 
