@@ -96,6 +96,14 @@ export async function rescheduleBooking(db: Database, actor: MoveActor, request:
   } catch (error) {
     // A retry may follow a successful but unobserved write. Only the first
     // attempt can release a target on an explicit rejection from Zoom.
+    if (move.status === "held" && stage === "zoom" && error instanceof ZoomMoveError &&
+        error.phase === "read" && error.reason === "missing_read_scope") {
+      const [released] = await db.update(table).set({ status: "cancelled", provisioningToken: null, lastError: "move_zoom_read_missing_read_scope" })
+        .where(owned).returning({ id: table.id });
+      if (!released) return pending;
+      console.error("Zoom rescheduling requires meeting:read:meeting:admin (4711).");
+      return { status: "configuration" } as const;
+    }
     if (move.status === "held" && stage === "zoom" && error instanceof ZoomMoveRejected) {
       const [released] = await db.update(table).set({ status: "cancelled", lastError: "move_zoom_rejected" })
         .where(owned).returning({ id: table.id });

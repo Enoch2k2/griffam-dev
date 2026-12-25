@@ -81,6 +81,8 @@ it("distinguishes authorization, initial read and readback failures without leak
   const token = () => response({ access_token: "private" });
   fetcher.mockResolvedValueOnce(response({ message: "private" }, 401));
   await expect(run()).rejects.toMatchObject({ phase: "auth", reason: "http_401" });
+  fetcher.mockResolvedValueOnce(token()).mockResolvedValueOnce(response({ code: 4711, message: "private" }, 400));
+  await expect(run()).rejects.toMatchObject({ phase: "read", reason: "missing_read_scope" });
   fetcher.mockResolvedValueOnce(token()).mockResolvedValueOnce(response({ message: "private" }, 403));
   await expect(run()).rejects.toMatchObject({ phase: "read", reason: "http_403" });
   fetcher.mockResolvedValueOnce(token()).mockResolvedValueOnce(response({ ...meeting, host_id: "another" }));

@@ -11,7 +11,7 @@ export function readZoomConfig(): ZoomConfig | null {
   const hostUserId = process.env.ZOOM_HOST_USER_ID?.trim();
   return accountId && clientId && clientSecret && hostUserId ? { accountId, clientId, clientSecret, hostUserId } : null;
 }
-type Reason = "invalid" | "host" | "meeting_id" | "type" | "agenda" | "time" | "duration" | "join_url" | "link_changed" | "network" | `http_${number}`;
+type Reason = "missing_read_scope" | "invalid" | "host" | "meeting_id" | "type" | "agenda" | "time" | "duration" | "join_url" | "link_changed" | "network" | `http_${number}`;
 type Phase = "auth" | "read" | "update" | "verify";
 
 class VerificationError extends Error {
@@ -30,7 +30,13 @@ function marker(slot: MeetingSlot) { return `GriffamDev booking ${slot.id}`; }
 async function request(url: string, init: RequestInit) {
   // Fetch does not retry: a timed-out create must be reconciled, never blindly repeated.
   const response = await fetch(url, { ...init, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw failure(`http_${response.status}`);
+  if (!response.ok) {
+    if (init.method === "GET" && response.status === 400) {
+      const body = await response.json().catch(() => null);
+      if (body?.code === 4711) throw failure("missing_read_scope");
+    }
+    throw failure(`http_${response.status}`);
+  }
   return await response.json() as Record<string, unknown>;
 }
 async function accessToken(config: ZoomConfig) {

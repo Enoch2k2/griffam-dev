@@ -100,6 +100,22 @@ describe.skipIf(!testURL)("reservation concurrency", () => {
     moveCalendarEvent: vi.fn(), moveZoomMeeting: vi.fn(), scheduleBookingEmails: vi.fn(),
   });
 
+  it("releases only a first denied read and never releases a move after an ambiguous write", async () => {
+    const { client, move } = await confirmed();
+    const deps = providers();
+    const denied = new ZoomMoveError("read", "missing_read_scope");
+    deps.moveZoomMeeting.mockRejectedValueOnce(denied).mockRejectedValueOnce(new Error("timeout")).mockRejectedValueOnce(denied);
+    const run = (request: typeof move) => rescheduleBooking(database.db, client, request, runtime, deps);
+    expect((await run(move)).status).toBe("configuration");
+    expect(await readManagedBooking(database.db, client.token)).toMatchObject({ revision: 0, cancellable: true, pendingMove: undefined });
+    const next = { ...move, requestId: randomUUID() };
+    expect((await run(next)).status).toBe("pending");
+    expect((await run(next)).status).toBe("pending");
+    expect(await reservationBusy(database.db, new Date(slots[0].start), new Date(slots[6].end))).toHaveLength(2);
+    expect(deps.moveCalendarEvent).not.toHaveBeenCalled();
+    expect(deps.scheduleBookingEmails).not.toHaveBeenCalled();
+  });
+
   it("shows owners which Zoom check failed without disclosing diagnostics to clients", async () => {
     const { owner, client, move } = await confirmed();
     const deps = providers();
