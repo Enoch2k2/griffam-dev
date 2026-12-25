@@ -6,7 +6,7 @@ import type { Database } from "@/server/db/connection";
 import { bookingReservation as table } from "@/server/db/schema";
 import { readBusy } from "@/server/calendar/google";
 import { moveCalendarEvent } from "@/server/calendar/events";
-import { moveZoomMeeting, ZoomMoveRejected } from "@/server/zoom/meetings";
+import { moveZoomMeeting, ZoomMoveError, ZoomMoveRejected } from "@/server/zoom/meetings";
 import { enqueueBookingEmails, suppressBookingEmails } from "@/server/email/booking";
 import { scheduleBookingEmails } from "@/server/email/immediate";
 import type { ManagementRuntime } from "./management";
@@ -101,7 +101,11 @@ export async function rescheduleBooking(db: Database, actor: MoveActor, request:
         .where(owned).returning({ id: table.id });
       return released ? { status: "unavailable" } as const : pending;
     }
-    await db.update(table).set({ status: "needs_review", lastError: "move_" + stage + "_unverified" }).where(owned);
+    // Persist only controlled diagnostics. Provider responses may contain private links.
+    const lastError = error instanceof ZoomMoveError
+      ? `move_zoom_${error.phase}_${error.reason}`
+      : "move_" + stage + "_unverified";
+    await db.update(table).set({ status: "needs_review", lastError }).where(owned);
     return pending;
   }
   deps.scheduleBookingEmails(id);

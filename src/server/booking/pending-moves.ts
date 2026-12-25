@@ -14,6 +14,7 @@ export async function pendingMoves(db: Database, ids: string[]) {
     requestId: row.id.slice(5), revision: row.revision,
     start: row.start.toISOString().replace(".000Z", "Z"), end: row.end.toISOString(),
     stage: row.status === "held" ? "Availability check" : row.error === "move_zoom_unverified" ? "Zoom verification"
+      : row.error?.startsWith("move_zoom_") ? "Zoom · " + row.error.slice(10).replaceAll("_", " ")
       : row.error === "move_calendar_unverified" ? "Google Calendar verification"
       : row.error === "move_commit_unverified" ? "Booking update" : "Provider verification",
   }]));
