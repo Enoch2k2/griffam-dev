@@ -1,5 +1,6 @@
 import "server-only";
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte, ne, sql } from "drizzle-orm";
+import { lockSchedule } from "./reservations";
 import { isValidBookingManagementToken, hashBookingManagementToken } from "./management-token";
 import type { Database } from "@/server/db/connection";
 import { bookingReservation, emailJob } from "@/server/db/schema";
@@ -68,12 +69,20 @@ async function cancelReservation(db: Database, reservation: Reservation, runtime
   // finish either provider cancellation if the request or process is interrupted.
   if (reservation.status === "confirmed") {
     const eligibility = enforceCutoff
-      ? and(eq(bookingReservation.status, "confirmed"), gte(bookingReservation.startsAt, sql`now() + interval '24 hours'`))
+      ? and(eq(bookingReservation.status, "confirmed"), gte(bookingReservation.startsAt, sql`clock_timestamp() + interval '24 hours'`))
       : eq(bookingReservation.status, "confirmed");
-    const [claimed] = await db.update(bookingReservation).set({ status: "cancellation_pending", lastError: "cancellation_in_progress" })
-      .where(and(eq(bookingReservation.id, reservation.id), eligibility))
-      .returning({ id: bookingReservation.id });
-    if (!claimed) return { status: enforceCutoff ? "cutoff" as const : "conflict" as const };
+    const claimed = await db.transaction(async tx => {
+      await lockSchedule(tx);
+      const [move] = await tx.select({ id: bookingReservation.id }).from(bookingReservation)
+        .where(and(eq(bookingReservation.replacementFor, reservation.id), ne(bookingReservation.status, "cancelled")));
+      if (move) return "moving";
+      const [row] = await tx.update(bookingReservation).set({ status: "cancellation_pending", lastError: "cancellation_in_progress" })
+        .where(and(eq(bookingReservation.id, reservation.id), eq(bookingReservation.revision, reservation.revision), eligibility))
+        .returning({ id: bookingReservation.id });
+      return row ? "claimed" : "changed";
+    });
+    if (claimed === "moving") return { status: "conflict" as const };
+    if (claimed !== "claimed") return { status: enforceCutoff ? "cutoff" as const : "conflict" as const };
   }
 
   try {

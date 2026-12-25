@@ -1,6 +1,15 @@
 # Move a discovery call
 
-Proposed Sprint 5 implementation. The live cancellation flow remains separate.
+The internal reservation step is implemented in `holdReplacement`. Migration
+0012 links a temporary replacement to the confirmed reservation and permits
+one active replacement per booking. A hold expires after ten minutes, leaving
+the original appointment intact. The booking list hides these internal rows.
+No public route starts a move yet.
+
+Before adding provider writes, transition the hold to a non-expiring state
+under the schedule lock. Keep replacement rows out of ordinary provisioning
+recovery. Recheck the original revision and expiry before claiming a hold.
+Never infer a successful move from an expired or cancelled hold.
 
 ## Client and owner journey
 
