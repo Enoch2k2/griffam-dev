@@ -106,6 +106,7 @@ describe.skipIf(!testURL)("reservation concurrency", () => {
     deps.moveZoomMeeting.mockRejectedValueOnce(new Error("lost Zoom response"));
     deps.moveCalendarEvent.mockRejectedValueOnce(new Error("lost Calendar response"));
     expect((await run()).status).toBe("pending");
+    expect(await readManagedBooking(database.db, client.token)).toMatchObject({ cancellable: false, pendingMove: move });
     expect((await recoverReservation(database.db, { id: "move-" + move.requestId, action: "release", acknowledged: true }, runtime)).status).toBe("conflict");
     expect((await run()).status).toBe("pending");
     expect(await reservationBusy(database.db, new Date(slots[0].start), new Date(slots[6].end))).toHaveLength(2);

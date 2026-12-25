@@ -1,5 +1,6 @@
 import "server-only";
 import { and, eq, gte, ne, sql } from "drizzle-orm";
+import { pendingMoves } from "./pending-moves";
 import { lockSchedule } from "./reservations";
 import { isValidBookingManagementToken, hashBookingManagementToken } from "./management-token";
 import type { Database } from "@/server/db/connection";
@@ -33,13 +34,16 @@ type Reservation = NonNullable<Awaited<ReturnType<typeof findReservation>>>;
 export async function readManagedBooking(db: Database, token: unknown) {
   const reservation = await findReservation(db, token);
   if (!reservation || !["confirmed", "cancellation_pending", "cancelled"].includes(reservation.status)) return null;
+  const move = (await pendingMoves(db, [reservation.id])).get(reservation.id);
   return {
+    revision: reservation.revision,
+    pendingMove: move && { requestId: move.requestId, start: move.start, end: move.end, revision: move.revision },
     id: reservation.id,
     start: reservation.startsAt.toISOString(),
     end: reservation.endsAt.toISOString(),
     timeZone: reservation.timeZone,
     status: reservation.status,
-    cancellable: reservation.status === "confirmed" && reservation.startsAt.getTime() - Date.now() >= 24 * 60 * 60_000,
+    cancellable: !move && reservation.status === "confirmed" && reservation.startsAt.getTime() - Date.now() >= 24 * 60 * 60_000,
   };
 }
 

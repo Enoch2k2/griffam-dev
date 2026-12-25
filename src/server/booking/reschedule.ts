@@ -25,8 +25,11 @@ async function claimMove(db: Database, id: string, actor: MoveActor, proposed: s
     await lockSchedule(tx);
     const [move] = await tx.select().from(table).where(eq(table.id, id)).for("update");
     if (!move?.replacementFor) return conflict;
-    if (move.status === "cancelled") return move.lastError === "move_completed" ? completed : conflict;
     const [original] = await tx.select().from(table).where(eq(table.id, move.replacementFor)).for("update");
+    if (move.status === "cancelled") {
+      return move.lastError === "move_completed" && original?.status === "confirmed"
+        && original.revision === move.revision + 1 ? completed : conflict;
+    }
     if (original?.status !== "confirmed" || original.revision !== move.revision) return conflict;
     if (move.status === "held") {
       const slot = await checkSlot(tx, proposed, busy, id);
