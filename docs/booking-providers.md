@@ -25,6 +25,7 @@ the account that hosts your discovery calls. Configure these granular scopes:
 
 - `meeting:write:meeting:admin` — create the scheduled meeting.
 - `meeting:read:meeting:admin` — verify a known meeting during manual recovery.
+- `meeting:update:meeting:admin` — [update an existing meeting](https://developers.zoom.us/docs/api/meetings/) when rescheduling. Verify this scope before enabling rescheduling controls.
 - `meeting:delete:meeting:admin` — cancel a booking's scheduled Zoom meeting.
 
 Set these private Render environment variables (never `NEXT_PUBLIC_`):

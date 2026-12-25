@@ -6,10 +6,18 @@ one active replacement per booking. A hold expires after ten minutes, leaving
 the original appointment intact. The booking list hides these internal rows.
 No public route starts a move yet.
 
-Before adding provider writes, transition the hold to a non-expiring state
-under the schedule lock. Keep replacement rows out of ordinary provisioning
-recovery. Recheck the original revision and expiry before claiming a hold.
-Never infer a successful move from an expired or cancelled hold.
+The server entry point is `rescheduleBooking`. Supply the original actor and
+unchanged request to retry. An authenticated owner can recover a move using
+the original booking ID, the replacement ID without its `move-` prefix,
+the stored revision and the proposed start in canonical UTC. Recovery checks
+provider state first. A provisioning claim can be reclaimed after five minutes.
+A `needs_review` row records the last unverified step in `last_error`.
+Both times stay blocked until completion. Never release a move using ordinary
+booking recovery. Only a completed operation carries `move_completed`.
+
+Before exposing controls, verify the Zoom update permission in
+[provider setup](../booking-providers.md). Add owner visibility for pending
+operations and a retry action. Automatic rollback is not implemented.
 
 ## Client and owner journey
 

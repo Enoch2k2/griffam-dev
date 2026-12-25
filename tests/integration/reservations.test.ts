@@ -3,7 +3,11 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { createDatabase } from "../../src/server/db/connection";
-import { cancelOwnerBooking } from "../../src/server/booking/management";
+import { ZoomMoveRejected } from "../../src/server/zoom/meetings";
+import { rescheduleBooking } from "../../src/server/booking/reschedule";
+import { drainEmail } from "../../src/server/email/worker";
+import { recoverReservation } from "../../src/server/booking/confirmation";
+import { cancelOwnerBooking, readManagedBooking, type ManagementRuntime } from "../../src/server/booking/management";
 import { createBookingManagementToken } from "../../src/server/booking/management-token";
 import { holdReplacement, holdReservation, reservationBusy } from "../../src/server/booking/reservations";
 import { saveSettings } from "../../src/server/booking/settings";
@@ -88,6 +92,82 @@ describe.skipIf(!testURL)("reservation concurrency", () => {
       move: { revision: 0, requestId: randomUUID(), start: slots[4].start },
     };
   }
+
+  const runtime = { email: { origin: "https://example.com", from: "from@example.com", owner: "owner@example.com" } } as ManagementRuntime;
+  const providers = () => ({
+    readBusy: vi.fn(async () => [] as { start: string; end: string }[]),
+    moveCalendarEvent: vi.fn(), moveZoomMeeting: vi.fn(), scheduleBookingEmails: vi.fn(),
+  });
+
+  it("reconciles interrupted moves once and replaces the reminder and management link", async () => {
+    const { owner, client, move } = await confirmed();
+    const deps = providers();
+    const run = () => rescheduleBooking(database.db, owner, move, runtime, deps);
+    deps.moveZoomMeeting.mockRejectedValueOnce(new Error("lost Zoom response"));
+    deps.moveCalendarEvent.mockRejectedValueOnce(new Error("lost Calendar response"));
+    expect((await run()).status).toBe("pending");
+    expect((await recoverReservation(database.db, { id: "move-" + move.requestId, action: "release", acknowledged: true }, runtime)).status).toBe("conflict");
+    expect((await run()).status).toBe("pending");
+    expect(await reservationBusy(database.db, new Date(slots[0].start), new Date(slots[6].end))).toHaveLength(2);
+    expect((await run()).status).toBe("rescheduled");
+    expect((await run()).status).toBe("rescheduled");
+    expect(deps.scheduleBookingEmails).toHaveBeenCalledTimes(1);
+    expect(deps.readBusy).toHaveBeenCalledTimes(2);
+    expect(await readManagedBooking(database.db, client.token)).toBeNull();
+    const jobs = (await database.pool.query("select * from email_job")).rows;
+    expect(jobs).toHaveLength(3);
+    const reminder = jobs.find(j => j.kind === "booking-reminder");
+    expect(reminder.id).toBe("booking-reminder/" + owner.ownerBookingId + "/1");
+    expect(reminder.available_at.getTime()).toBe(Date.parse(move.start) - 86400000);
+    const notice = jobs.find(j => j.kind === "booking-confirmation").payload.text;
+    expect(notice).toContain("Previous time:");
+    const token = notice.split("#token=")[1].slice(0, 43);
+    expect(await readManagedBooking(database.db, token)).toMatchObject({ start: new Date(move.start).toISOString() });
+    const send = vi.fn().mockResolvedValue({ status: "accepted", id: "ok" });
+    await drainEmail(database.db, "key", send);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify((await database.pool.query("select payload from email_job where status='accepted'")).rows)).not.toContain(token);
+  });
+
+  it("preserves client links, excludes concurrent writers and suppresses reclaimed stale emails", async () => {
+    const { client, move, owner } = await confirmed();
+    const deps = providers();
+    const run = () => rescheduleBooking(database.db, client, move, runtime, deps);
+    const nested: string[] = [];
+    deps.moveZoomMeeting.mockImplementationOnce(async () => { nested.push((await run()).status); });
+    expect((await run()).status).toBe("rescheduled");
+    expect(nested).toEqual(["pending"]);
+    expect((await readManagedBooking(database.db, client.token))?.start).toBe(new Date(move.start).toISOString());
+    await database.pool.query("update email_job set status='processing', lease_until=now()-interval '1 minute', id=$1 where kind='booking-reminder'", ["booking-reminder/" + owner.ownerBookingId]);
+    const send = vi.fn().mockResolvedValue({ status: "accepted", id: "ok" });
+    await drainEmail(database.db, "key", send);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect((await database.pool.query("select status from email_job where kind='booking-reminder'")).rows[0].status).toBe("cancelled");
+  });
+
+  it("releases a first rejected Zoom write but retains both times after any uncertainty", async () => {
+    const { client, move } = await confirmed();
+    const deps = providers();
+    deps.moveZoomMeeting.mockRejectedValueOnce(new ZoomMoveRejected()).mockRejectedValueOnce(new Error("timeout")).mockRejectedValueOnce(new ZoomMoveRejected());
+    expect((await rescheduleBooking(database.db, client, move, runtime, deps)).status).toBe("unavailable");
+    const retry = { ...move, requestId: randomUUID() };
+    for (let i = 0; i < 2; i++) expect((await rescheduleBooking(database.db, client, retry, runtime, deps)).status).toBe("pending");
+    expect(await reservationBusy(database.db, new Date(slots[0].start), new Date(slots[6].end))).toHaveLength(2);
+    expect(deps.moveCalendarEvent).not.toHaveBeenCalled();
+  });
+
+  it("releases a newly busy target before either write and never treats expiry as success", async () => {
+    const { client, move } = await confirmed();
+    const deps = providers();
+    deps.readBusy.mockResolvedValueOnce([]).mockResolvedValueOnce([slots[4]]);
+    expect((await rescheduleBooking(database.db, client, move, runtime, deps)).status).toBe("unavailable");
+    expect((await rescheduleBooking(database.db, client, move, runtime, deps)).status).toBe("conflict");
+    const next = { ...move, requestId: randomUUID() };
+    await holdReplacement(database.db, client, next, empty);
+    await database.pool.query("update booking_reservation set expires_at=now()-interval '1 minute' where replacement_for is not null");
+    expect((await rescheduleBooking(database.db, client, next, runtime, deps)).status).toBe("conflict");
+    expect(deps.moveZoomMeeting).not.toHaveBeenCalled();
+  });
 
   it("protects both slots and their buffers and replays the same move without extending it", async () => {
     const { owner, client, move } = await confirmed();

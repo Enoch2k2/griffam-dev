@@ -3,8 +3,8 @@ import { and, eq, gte, ne, sql } from "drizzle-orm";
 import { lockSchedule } from "./reservations";
 import { isValidBookingManagementToken, hashBookingManagementToken } from "./management-token";
 import type { Database } from "@/server/db/connection";
-import { bookingReservation, emailJob } from "@/server/db/schema";
-import { enqueueBookingCancellation } from "@/server/email/booking";
+import { bookingReservation } from "@/server/db/schema";
+import { enqueueBookingCancellation, suppressBookingEmails } from "@/server/email/booking";
 import type { EmailConfig } from "@/server/email/config";
 import type { CalendarConfig } from "@/server/calendar/config";
 import type { ZoomConfig } from "@/server/zoom/meetings";
@@ -97,8 +97,7 @@ async function cancelReservation(db: Database, reservation: Reservation, runtime
   }
 
   await db.transaction(async tx => {
-    await tx.update(emailJob).set({ status: "cancelled", leaseToken: null, leaseUntil: null, lastError: "booking_cancelled" })
-      .where(and(eq(emailJob.bookingId, reservation.id), eq(emailJob.status, "pending"), sql`${emailJob.kind} in ('booking-reminder', 'booking-confirmation')`));
+    await suppressBookingEmails(tx, reservation.id, "booking_cancelled");
     await tx.update(bookingReservation).set({ status: "cancelled", lastError: null })
       .where(and(eq(bookingReservation.id, reservation.id), eq(bookingReservation.status, "cancellation_pending")));
     await enqueueBookingCancellation(tx, { id: reservation.id, email: reservation.email, start: reservation.startsAt.toISOString(), timeZone: reservation.timeZone }, runtime.email);
