@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, eq, gte, lt, or, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import type { ReservationInput } from "@/features/booking/reservation";
 import type { Database } from "@/server/db/connection";
 import { bookingReservation as table } from "@/server/db/schema";
@@ -35,7 +35,7 @@ async function claim(db: Database, id: string, recovery = false) {
     ? or(eq(table.status, "needs_review"), and(eq(table.status, "provisioning"), lt(table.provisioningAt, sql`now() - interval '5 minutes'`)))
     : and(eq(table.status, "held"), gte(table.expiresAt, sql`clock_timestamp()`));
   const [claimed] = await db.update(table).set({ status: "provisioning", provisioningToken: token, provisioningAt: sql`now()`, lastError: null })
-    .where(and(eq(table.id, id), eligible)).returning();
+    .where(and(eq(table.id, id), isNull(table.replacementFor), eligible)).returning();
   return claimed ? { reservation: claimed, token } : null;
 }
 
@@ -117,7 +117,7 @@ export async function confirmReservation(db: Database, input: ReservationInput, 
 export async function recoverReservation(db: Database, input: { id: string; action: "resume" | "adopt" | "release"; meetingId?: string; acknowledged?: boolean }, runtime: Runtime, dependencies: Partial<Dependencies> = {}) {
   const deps = { ...defaults, ...dependencies };
   const existing = await row(db, input.id);
-  if (!existing || existing.status === "confirmed" || existing.status === "cancelled") return { status: "conflict" as const };
+  if (!existing || existing.replacementFor || existing.status === "confirmed" || existing.status === "cancelled") return { status: "conflict" as const };
   if (input.action === "release") {
     if (!input.acknowledged) return { status: "invalid" as const };
     const eligible = or(eq(table.status, "needs_review"), and(eq(table.status, "provisioning"), lt(table.provisioningAt, sql`now() - interval '5 minutes'`)));

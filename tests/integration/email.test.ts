@@ -121,6 +121,9 @@ describe.skipIf(!testURL)("transactional inquiry outbox", () => {
   it("queues immutable booking emails once and filters immediate delivery to that booking", async () => {
     const data = booking();
     await insertBooking(data);
+    await database.db.update(bookingReservation).set({
+      status: "confirmed", zoomMeetingId: "123456789", zoomJoinUrl: data.joinUrl, googleEventId: "event", confirmedAt: new Date(),
+    }).where(eq(bookingReservation.id, data.id));
     await saveInquiry(database.db, input(), config);
     await database.db.transaction(tx => enqueueBookingEmails(tx, data, config));
     await database.db.transaction(tx => enqueueBookingEmails(tx, data, { ...config, owner: "changed@example.com" }));

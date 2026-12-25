@@ -10,6 +10,8 @@ import { sendEmail } from "./provider";
 export async function claimEmail(db: Database, inquiryId?: string, bookingId?: string) {
   return db.transaction(async tx => {
     const [job] = await tx.select().from(emailJob).where(and(
+      sql`not exists (select 1 from booking_reservation m where m.replacement_for = ${emailJob.bookingId}
+        and m.status in ('provisioning', 'needs_review'))`,
       inquiryId ? eq(emailJob.inquiryId, inquiryId) : undefined,
       bookingId ? eq(emailJob.bookingId, bookingId) : undefined,
       or(
@@ -40,10 +42,15 @@ export async function drainEmail(db: Database, apiKey: string, send = sendEmail,
     if (!claim) break;
     if (claim.review) { counts.review++; continue; }
     const { job } = claim;
-    if (job.kind === "booking-reminder" && job.bookingId) {
-      const [booking] = await db.select({ status: bookingReservation.status }).from(bookingReservation).where(eq(bookingReservation.id, job.bookingId));
-      if (booking?.status !== "confirmed") {
-        await db.update(emailJob).set({ status: "cancelled", leaseUntil: null, leaseToken: null, lastError: "booking_not_confirmed" })
+    if (job.bookingId && job.kind !== "booking-cancellation") {
+      const [booking] = await db.select({
+        status: bookingReservation.status, revision: bookingReservation.revision,
+        moving: sql<boolean>`exists (select 1 from booking_reservation m where m.replacement_for = ${job.bookingId}
+          and m.status in ('provisioning', 'needs_review'))`,
+      }).from(bookingReservation).where(eq(bookingReservation.id, job.bookingId));
+      const revision = Number(job.id.split("/")[2] ?? 0);
+      if (booking?.status !== "confirmed" || booking.revision !== revision || booking.moving) {
+        await db.update(emailJob).set({ status: "cancelled", payload: { ...job.payload, text: "[superseded]" }, leaseUntil: null, leaseToken: null, lastError: "booking_not_confirmed" })
           .where(and(eq(emailJob.id, job.id), eq(emailJob.leaseToken, job.leaseToken!)));
         continue;
       }

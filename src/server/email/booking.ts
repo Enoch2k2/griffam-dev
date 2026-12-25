@@ -1,4 +1,5 @@
 import "server-only";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/connection";
 import { emailJob } from "@/server/db/schema";
 import type { EmailConfig } from "./config";
@@ -13,6 +14,7 @@ export type BookingEmailData = {
   timeZone: string;
   joinUrl: string;
   managementUrl: string;
+  change?: { revision: number; previousStart: Date; previousEnd: Date };
 };
 
 export function bookingEmails(data: BookingEmailData, config: EmailConfig) {
@@ -59,10 +61,27 @@ export function bookingEmails(data: BookingEmailData, config: EmailConfig) {
       },
     },
   ] satisfies { id: string; kind: string; payload: EmailPayload }[];
+  if (data.change) {
+    const { revision, previousStart, previousEnd } = data.change;
+    for (const job of jobs) {
+      job.id += "/" + revision;
+      if (job.kind === "booking-reminder") continue;
+      job.payload.subject = "GriffamDev discovery call rescheduled";
+      job.payload.text = "The discovery call has been rescheduled.\nPrevious time: " +
+        formatBookingRange(previousStart, previousEnd) + "\n\n" + job.payload.text;
+    }
+  }
   return jobs;
 }
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+export async function suppressBookingEmails(tx: Transaction, id: string, reason: string) {
+  await tx.update(emailJob).set({
+    status: "cancelled", leaseToken: null, leaseUntil: null, lastError: reason,
+    payload: sql`jsonb_set(${emailJob.payload}, '{text}', to_jsonb('[superseded]'::text))`,
+  }).where(and(eq(emailJob.bookingId, id), inArray(emailJob.status, ["pending", "processing", "review", "failed"])));
+}
 
 // Call inside the transaction that confirms the reservation; delivery happens later.
 export async function enqueueBookingEmails(tx: Transaction, data: BookingEmailData, config: EmailConfig) {

@@ -18,7 +18,7 @@ export async function lockSchedule(tx: Transaction) {
   await tx.update(table).set({ status: "cancelled" }).where(and(eq(table.status, "held"), lt(table.expiresAt, sql`clock_timestamp()`)));
 }
 
-async function checkSlot(tx: Transaction, proposed: string, fetchBusy: FetchBusy) {
+export async function checkSlot(tx: Transaction, proposed: string, fetchBusy: FetchBusy, excludeId?: string) {
   const settings = await readSettings(tx);
   const [{ now: before }] = await tx.select({ now: sql<string>`clock_timestamp()::text` }).from(sql`(select 1) as clock`);
   if (!settings.version || !candidateSlots(settings, new Date(before).toISOString(), 30, []).some(slot => slot.start === proposed)) return null;
@@ -27,7 +27,7 @@ async function checkSlot(tx: Transaction, proposed: string, fetchBusy: FetchBusy
   // Include external event buffers both before and after this candidate.
   const busy = await fetchBusy(new Date(start.getTime() - 30 * 60_000).toISOString(), new Date(end.getTime() + 30 * 60_000).toISOString());
   const local = await tx.select({ start: table.startsAt, end: table.endsAt }).from(table)
-    .where(and(ne(table.status, "cancelled"), lt(table.startsAt, new Date(end.getTime() + 30 * 60_000)), gte(table.occupiedUntil, start)));
+    .where(and(excludeId ? ne(table.id, excludeId) : undefined, ne(table.status, "cancelled"), lt(table.startsAt, new Date(end.getTime() + 30 * 60_000)), gte(table.occupiedUntil, start)));
   // Recheck elapsed notice after the network request, using the database clock.
   const [{ now }] = await tx.select({ now: sql<string>`clock_timestamp()::text` }).from(sql`(select 1) as clock`);
   const checkedAt = new Date(now);
@@ -71,8 +71,8 @@ export async function reservationBusy(db: Database, start: Date, end: Date): Pro
 
 // Only server callers supply owner authority. Client requests must use the
 // management capability, never a booking ID from the request body.
-type MoveActor = { ownerBookingId: string } | { token: string };
-type MoveRequest = { requestId: string; revision: number; start: string };
+export type MoveActor = { ownerBookingId: string } | { token: string };
+export type MoveRequest = { requestId: string; revision: number; start: string };
 
 export async function holdReplacement(db: Database, actor: MoveActor, move: MoveRequest, fetchBusy: FetchBusy) {
   const { requestId, revision, start } = move;
