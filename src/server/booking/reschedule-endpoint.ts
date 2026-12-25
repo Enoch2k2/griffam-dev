@@ -38,6 +38,9 @@ async function handle(request: Request, owner: boolean) {
     const result = await rescheduleBooking(db, owner ? { ownerBookingId: id } : { token }, { requestId, revision, start }, runtime);
     switch (result.status) {
       case "rescheduled": return reply({ status: result.status });
+      case "configuration": return reply({ status: result.status, error: owner
+        ? "Enable meeting:read:meeting:admin in Zoom. The original booking is unchanged."
+        : "Rescheduling is temporarily unavailable. Your original booking is unchanged. Please contact GriffamDev." }, 503);
       case "pending": return reply({ status: result.status }, 202);
       case "cutoff": return reply({ error: owner ? "This call can no longer be moved." : "Please contact GriffamDev to make changes within 24 hours." }, 409);
       case "unavailable": return reply({ error: "That time is unavailable. Choose another time.", status: result.status }, 409);

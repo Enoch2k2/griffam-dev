@@ -6,7 +6,7 @@ import type { Database } from "@/server/db/connection";
 import { bookingReservation as table } from "@/server/db/schema";
 import { readBusy } from "@/server/calendar/google";
 import { moveCalendarEvent } from "@/server/calendar/events";
-import { moveZoomMeeting, ZoomMoveRejected } from "@/server/zoom/meetings";
+import { moveZoomMeeting, ZoomMoveError, ZoomMoveRejected } from "@/server/zoom/meetings";
 import { enqueueBookingEmails, suppressBookingEmails } from "@/server/email/booking";
 import { scheduleBookingEmails } from "@/server/email/immediate";
 import type { ManagementRuntime } from "./management";
@@ -96,12 +96,24 @@ export async function rescheduleBooking(db: Database, actor: MoveActor, request:
   } catch (error) {
     // A retry may follow a successful but unobserved write. Only the first
     // attempt can release a target on an explicit rejection from Zoom.
+    if (move.status === "held" && stage === "zoom" && error instanceof ZoomMoveError &&
+        error.phase === "read" && error.reason === "missing_read_scope") {
+      const [released] = await db.update(table).set({ status: "cancelled", provisioningToken: null, lastError: "move_zoom_read_missing_read_scope" })
+        .where(owned).returning({ id: table.id });
+      if (!released) return pending;
+      console.error("Zoom rescheduling requires meeting:read:meeting:admin (4711).");
+      return { status: "configuration" } as const;
+    }
     if (move.status === "held" && stage === "zoom" && error instanceof ZoomMoveRejected) {
       const [released] = await db.update(table).set({ status: "cancelled", lastError: "move_zoom_rejected" })
         .where(owned).returning({ id: table.id });
       return released ? { status: "unavailable" } as const : pending;
     }
-    await db.update(table).set({ status: "needs_review", lastError: "move_" + stage + "_unverified" }).where(owned);
+    // Persist only controlled diagnostics. Provider responses may contain private links.
+    const lastError = error instanceof ZoomMoveError
+      ? `move_zoom_${error.phase}_${error.reason}`
+      : "move_" + stage + "_unverified";
+    await db.update(table).set({ status: "needs_review", lastError }).where(owned);
     return pending;
   }
   deps.scheduleBookingEmails(id);

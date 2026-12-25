@@ -3,7 +3,8 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { createDatabase } from "../../src/server/db/connection";
-import { ZoomMoveRejected } from "../../src/server/zoom/meetings";
+import { pendingMoves } from "../../src/server/booking/pending-moves";
+import { ZoomMoveError, ZoomMoveRejected } from "../../src/server/zoom/meetings";
 import { rescheduleBooking } from "../../src/server/booking/reschedule";
 import { drainEmail } from "../../src/server/email/worker";
 import { recoverReservation } from "../../src/server/booking/confirmation";
@@ -97,6 +98,33 @@ describe.skipIf(!testURL)("reservation concurrency", () => {
   const providers = () => ({
     readBusy: vi.fn(async () => [] as { start: string; end: string }[]),
     moveCalendarEvent: vi.fn(), moveZoomMeeting: vi.fn(), scheduleBookingEmails: vi.fn(),
+  });
+
+  it("releases only a first denied read and never releases a move after an ambiguous write", async () => {
+    const { client, move } = await confirmed();
+    const deps = providers();
+    const denied = new ZoomMoveError("read", "missing_read_scope");
+    deps.moveZoomMeeting.mockRejectedValueOnce(denied).mockRejectedValueOnce(new Error("timeout")).mockRejectedValueOnce(denied);
+    const run = (request: typeof move) => rescheduleBooking(database.db, client, request, runtime, deps);
+    expect((await run(move)).status).toBe("configuration");
+    expect(await readManagedBooking(database.db, client.token)).toMatchObject({ revision: 0, cancellable: true, pendingMove: undefined });
+    const next = { ...move, requestId: randomUUID() };
+    expect((await run(next)).status).toBe("pending");
+    expect((await run(next)).status).toBe("pending");
+    expect(await reservationBusy(database.db, new Date(slots[0].start), new Date(slots[6].end))).toHaveLength(2);
+    expect(deps.moveCalendarEvent).not.toHaveBeenCalled();
+    expect(deps.scheduleBookingEmails).not.toHaveBeenCalled();
+  });
+
+  it("shows owners which Zoom check failed without disclosing diagnostics to clients", async () => {
+    const { owner, client, move } = await confirmed();
+    const deps = providers();
+    deps.moveZoomMeeting.mockRejectedValueOnce(new ZoomMoveError("verify", "time"));
+    expect((await rescheduleBooking(database.db, client, move, runtime, deps)).status).toBe("pending");
+    const pending = await pendingMoves(database.db, [owner.ownerBookingId]);
+    expect(pending.get(owner.ownerBookingId)?.stage).toBe("Zoom · verify time");
+    expect((await readManagedBooking(database.db, client.token))?.pendingMove).not.toHaveProperty("stage");
+    expect(deps.moveCalendarEvent).not.toHaveBeenCalled();
   });
 
   it("reconciles interrupted moves once and replaces the reminder and management link", async () => {

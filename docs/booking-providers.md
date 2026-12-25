@@ -24,7 +24,7 @@ Create and activate a **Server-to-Server OAuth** app in the Zoom Marketplace for
 the account that hosts your discovery calls. Configure these granular scopes:
 
 - `meeting:write:meeting:admin` — create the scheduled meeting.
-- `meeting:read:meeting:admin` — verify a known meeting during manual recovery.
+- `meeting:read:meeting:admin` — verify the meeting before and after every reschedule and during manual recovery. Zoom error 4711 on the initial meeting read means this permission is missing. Add **Get a meeting** and save the app’s scopes.
 - `meeting:update:meeting:admin` — [update an existing meeting](https://developers.zoom.us/docs/api/meetings/) when rescheduling. Verify this scope before enabling rescheduling controls.
 - `meeting:delete:meeting:admin` — cancel a booking's scheduled Zoom meeting.
 

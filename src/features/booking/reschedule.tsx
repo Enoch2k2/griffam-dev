@@ -60,6 +60,9 @@ export function Reschedule({ actor, current, revision, zone, pendingMove, onSucc
       if (response.status === 200 && data.status === "rescheduled") {
         setStep("done"); onSuccess({ start: move.start, end: move.end }); return;
       }
+      if (data.status === "configuration") {
+        setMove(undefined); setStep("idle"); setMessage(data.error); return;
+      }
       if (data.status === "unavailable") { await browse(); setMessage(data.error); return; }
       setStep("pending");
       setMessage(data.error || "The move is still being verified. Check again shortly.");
@@ -70,6 +73,7 @@ export function Reschedule({ actor, current, revision, zone, pendingMove, onSucc
   if (step === "done") return <p role="status">Call rescheduled. The updated invitation and confirmation email are on their way.</p>;
   if (step === "idle") return <div className={styles.controls}>
     <button type="button" className="button" onClick={browse}>Reschedule</button>{children}
+    {message && <p role="alert">{message}</p>}
   </div>;
   const pending = step === "pending";
   return <section className={styles.panel} aria-label="Reschedule discovery call">
@@ -96,6 +100,6 @@ export function Reschedule({ actor, current, revision, zone, pendingMove, onSucc
       </div>
     </>}
     {message && <p role="alert">{message}</p>}
-    {!pending && <button type="button" className="button secondary" disabled={busy} onClick={() => setStep("idle")}>Keep current time</button>}
+    {!pending && <button type="button" className="button secondary" disabled={busy} onClick={() => { setMessage(""); setStep("idle"); }}>Keep current time</button>}
   </section>;
 }

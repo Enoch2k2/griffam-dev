@@ -55,3 +55,15 @@ it("restores an owner move and retries only its existing request", async () => {
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ id: "booking", requestId: "saved", revision: 3, start: target.start });
   expect(refresh).toHaveBeenCalledOnce();
 });
+
+it("keeps the original booking manageable after a confirmed pre-write configuration failure", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(availability))
+    .mockResolvedValueOnce(Response.json({ status: "configuration", error: "Enable meeting:read:meeting:admin" }, { status: 503 })));
+  render(<AdminReschedule id="booking" {...original} />);
+  await userEvent.click(await button("Reschedule"));
+  await userEvent.click(await button(/^Review /));
+  await userEvent.click(await button("Confirm new time"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Enable meeting:read:meeting:admin");
+  expect(await button("Cancel booking")).toBeVisible();
+  expect(screen.queryByText("Check time change")).toBeNull();
+});

@@ -74,3 +74,24 @@ it("moves the marked Zoom meeting once and verifies the same participant link on
   await expect(run()).rejects.toThrow("could not be verified");
   expect(fetcher.mock.calls.filter(([, init]) => init.method === "PATCH")).toHaveLength(1);
 });
+
+it("distinguishes authorization, initial read and readback failures without leaking provider data", async () => {
+  const target = { ...slot, start: "2027-07-01T15:00:00Z", end: "2027-07-01T15:30:00Z" };
+  const run = () => moveZoomMeeting(config, String(meeting.id), meeting.join_url, slot, target);
+  const token = () => response({ access_token: "private" });
+  fetcher.mockResolvedValueOnce(response({ message: "private" }, 401));
+  await expect(run()).rejects.toMatchObject({ phase: "auth", reason: "http_401" });
+  fetcher.mockResolvedValueOnce(token()).mockResolvedValueOnce(response({ code: 4711, message: "private" }, 400));
+  await expect(run()).rejects.toMatchObject({ phase: "read", reason: "missing_read_scope" });
+  fetcher.mockResolvedValueOnce(token()).mockResolvedValueOnce(response({ message: "private" }, 403));
+  await expect(run()).rejects.toMatchObject({ phase: "read", reason: "http_403" });
+  fetcher.mockResolvedValueOnce(token()).mockResolvedValueOnce(response({ ...meeting, host_id: "another" }));
+  await expect(run()).rejects.toMatchObject({ phase: "read", reason: "host" });
+  fetcher.mockResolvedValueOnce(token()).mockResolvedValueOnce(response({ ...meeting, agenda: "another" }));
+  await expect(run()).rejects.toMatchObject({ phase: "read", reason: "agenda" });
+  expect(fetcher.mock.calls.some(([, init]) => init.method === "PATCH")).toBe(false);
+  fetcher.mockResolvedValueOnce(token()).mockResolvedValueOnce(response(meeting))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(response({ ...meeting, start_time: target.start, join_url: meeting.join_url + "different" }));
+  await expect(run()).rejects.toMatchObject({ phase: "verify", reason: "link_changed" });
+});
