@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ request: vi.fn(), setCredentials: vi.fn() }));
 vi.mock("google-auth-library", () => ({ OAuth2Client: class { request = mocks.request; setCredentials = mocks.setCredentials; } }));
-import { calendarEventId, cancelCalendarEvent, ensureCalendarEvent } from "./events";
+import { moveCalendarEvent, calendarEventId, cancelCalendarEvent, ensureCalendarEvent } from "./events";
 import type { CalendarConfig } from "./config";
 const config = { googleClientId: "client", googleClientSecret: "secret" } as CalendarConfig;
 const booking = { id: "booking-1", start: "2026-12-01T15:00:00Z", end: "2026-12-01T15:30:00Z", joinUrl: "https://zoom.us/j/12345678901?pwd=participant", name: "Alex Client", email: "alex@example.com", notes: "Build a portfolio.\nDiscuss the launch timeline.", timeZone: "America/Chicago" };
@@ -73,4 +73,18 @@ it("treats missing or already-cancelled matching events as success, and refuses 
   mocks.request.mockReset().mockResolvedValueOnce({ data: { ...event, extendedProperties: {} } });
   await expect(cancelCalendarEvent(config, "refresh", event.id, booking.id)).rejects.toThrow();
   expect(mocks.request).toHaveBeenCalledOnce();
+});
+
+it("moves only the marked invitation and avoids duplicate attendee updates after a timeout", async () => {
+  const time = { start: "2026-12-02T15:00:00Z", end: "2026-12-02T15:30:00Z" };
+  const run = () => moveCalendarEvent(config, "refresh", event.id, booking, time);
+  mocks.request.mockResolvedValueOnce({ data: { ...event, etag: "version" } }).mockRejectedValueOnce(new Error("lost response"));
+  await expect(run()).rejects.toThrow("could not be verified");
+  expect(mocks.request.mock.calls[1][0]).toMatchObject({ method: "PATCH", headers: { "If-Match": "version" },
+    params: { sendUpdates: "all" }, data: { start: { dateTime: time.start }, end: { dateTime: time.end } } });
+  mocks.request.mockResolvedValueOnce({ data: { ...event, start: { dateTime: time.start }, end: { dateTime: time.end } } });
+  await run();
+  mocks.request.mockResolvedValueOnce({ data: { ...event, etag: "version", extendedProperties: {} } });
+  await expect(run()).rejects.toThrow("could not be verified");
+  expect(mocks.request).toHaveBeenCalledTimes(4);
 });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cancelZoomMeeting, createZoomMeeting, getZoomMeeting, readZoomConfig } from "./meetings";
+import { moveZoomMeeting, cancelZoomMeeting, createZoomMeeting, getZoomMeeting, readZoomConfig } from "./meetings";
 const config = { accountId: "account", clientId: "client", clientSecret: "secret", hostUserId: "host" };
 const slot = { id: "booking-1", start: "2026-12-01T15:00:00Z", end: "2026-12-01T15:30:00Z" };
 const meeting = { id: 12345678901, host_id: "host", type: 2, agenda: "GriffamDev booking booking-1", start_time: slot.start, duration: 30, join_url: "https://us02web.zoom.us/j/12345678901?pwd=participant", start_url: "SECRET-HOST-URL" };
@@ -58,4 +58,19 @@ it("rejects invalid meeting IDs and unverified cancellation responses", async ()
   expect(fetcher).not.toHaveBeenCalled();
   fetcher.mockResolvedValueOnce(response({ access_token: "token" })).mockResolvedValueOnce(response({}, 500));
   await expect(cancelZoomMeeting(config, "12345678901")).rejects.toThrow("Zoom meeting could not be verified");
+});
+
+it("moves the marked Zoom meeting once and verifies the same participant link on retry", async () => {
+  const target = { ...slot, start: "2027-07-01T15:00:00Z", end: "2027-07-01T15:30:00Z" };
+  const moved = { ...meeting, start_time: target.start };
+  const run = () => moveZoomMeeting(config, String(meeting.id), meeting.join_url, slot, target);
+  fetcher.mockResolvedValueOnce(response({ access_token: "token" })).mockResolvedValueOnce(response(meeting))
+    .mockResolvedValueOnce(new Response(null, { status: 204 })).mockRejectedValueOnce(new Error("lost read"));
+  await expect(run()).rejects.toThrow("could not be verified");
+  expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({ start_time: "2027-07-01T10:00:00", duration: 30 });
+  fetcher.mockResolvedValueOnce(response({ access_token: "token" })).mockResolvedValueOnce(response(moved));
+  await run();
+  fetcher.mockResolvedValueOnce(response({ access_token: "token" })).mockResolvedValueOnce(response({ ...meeting, agenda: "other" }));
+  await expect(run()).rejects.toThrow("could not be verified");
+  expect(fetcher.mock.calls.filter(([, init]) => init.method === "PATCH")).toHaveLength(1);
 });

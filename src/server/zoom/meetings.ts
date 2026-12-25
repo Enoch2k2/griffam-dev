@@ -76,3 +76,30 @@ export async function cancelZoomMeeting(config: ZoomConfig, meetingId: string) {
     if (!response.ok && response.status !== 404) throw failure();
   } catch { throw failure(); }
 }
+
+export class ZoomMoveRejected extends Error {
+  constructor() { super("Zoom rejected the meeting update"); }
+}
+
+export async function moveZoomMeeting(config: ZoomConfig, meetingId: string, joinUrl: string, original: MeetingSlot, target: MeetingSlot) {
+  try {
+    if (!/^\d{9,15}$/.test(meetingId) || original.id !== target.id) throw failure();
+    const url = "https://api.zoom.us/v2/meetings/" + meetingId;
+    const headers = { Authorization: "Bearer " + await accessToken(config) };
+    const read = () => request(url, { method: "GET", headers });
+    const current = await read();
+    const moved = Date.parse(String(current.start_time)) === Date.parse(target.start);
+    if (verified(current, config, moved ? target : original, meetingId).joinUrl !== joinUrl) throw failure();
+    if (moved) return;
+    const response = await fetch(url, {
+      method: "PATCH", headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ start_time: toBookingWallTime(target.start), timezone: BOOKING_TIME_ZONE, duration: duration(target) }),
+      redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10_000),
+    });
+    if ([400, 401, 403, 404, 422].includes(response.status)) throw new ZoomMoveRejected();
+    if (!response.ok || verified(await read(), config, target, meetingId).joinUrl !== joinUrl) throw failure();
+  } catch (error) {
+    if (error instanceof ZoomMoveRejected) throw error;
+    throw failure();
+  }
+}

@@ -28,7 +28,8 @@ function failure() { return new Error("Calendar event could not be verified"); }
 export function calendarEventId(bookingId: string) {
   return `gd${createHash("sha256").update(bookingId).digest("hex")}`;
 }
-function verify(data: unknown, booking: CalendarBooking) {
+type EventSlot = Pick<CalendarBooking, "id" | "start" | "end" | "joinUrl">;
+function verify(data: unknown, booking: EventSlot) {
   const event = data as { id?: unknown; status?: unknown; transparency?: unknown; start?: { dateTime?: string }; end?: { dateTime?: string }; location?: unknown; extendedProperties?: { private?: { griffamBooking?: unknown } } };
   if (!event || event.id !== calendarEventId(booking.id) || event.status !== "confirmed" || event.transparency === "transparent" || event.extendedProperties?.private?.griffamBooking !== booking.id || event.location !== booking.joinUrl || Date.parse(event.start?.dateTime ?? "") !== Date.parse(booking.start) || Date.parse(event.end?.dateTime ?? "") !== Date.parse(booking.end)) throw failure();
   return { id: calendarEventId(booking.id) };
@@ -78,5 +79,30 @@ export async function cancelCalendarEvent(config: CalendarConfig, refreshToken: 
     const verifyResponse = await oauth.request({ url, method: "GET", timeout: 10_000, retry: false });
     const verified = verifyResponse.data as { id?: unknown; status?: unknown; extendedProperties?: { private?: { griffamBooking?: unknown } } };
     if (verified.id !== eventId || verified.status !== "cancelled" || verified.extendedProperties?.private?.griffamBooking !== bookingId) throw failure();
+  } catch { throw failure(); }
+}
+
+export async function moveCalendarEvent(config: CalendarConfig, refreshToken: string, eventId: string, original: EventSlot, time: Pick<EventSlot, "start" | "end">) {
+  try {
+    if (process.env.CALENDAR_EVENTS_ENABLED !== "true" || eventId !== calendarEventId(original.id)
+      || Date.parse(time.end) - Date.parse(time.start) !== 30 * 60_000) throw failure();
+    const target = { ...original, start: time.start, end: time.end };
+    const oauth = new OAuth2Client({ clientId: config.googleClientId, clientSecret: config.googleClientSecret, transporterOptions: { timeout: 10_000, retry: false } });
+    oauth.setCredentials({ refresh_token: refreshToken });
+    const url = "https://www.googleapis.com/calendar/v3/calendars/primary/events/" + eventId;
+    const read = async () => (await oauth.request<{ etag?: string; start?: { dateTime?: string } }>({ url, method: "GET", timeout: 10_000, retry: false })).data;
+    const current = await read();
+    if (Date.parse(current.start?.dateTime ?? "") === Date.parse(target.start)) {
+      verify(current, target);
+      return;
+    }
+    verify(current, original);
+    if (!current.etag) throw failure();
+    await oauth.request({ url, method: "PATCH", headers: { "If-Match": current.etag },
+      params: { sendUpdates: "all" }, timeout: 10_000, retry: false, data: {
+        start: { dateTime: target.start, timeZone: BOOKING_TIME_ZONE },
+        end: { dateTime: target.end, timeZone: BOOKING_TIME_ZONE },
+      } });
+    verify(await read(), target);
   } catch { throw failure(); }
 }
