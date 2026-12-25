@@ -38,6 +38,7 @@ export async function manageBooking(request: Request) {
     const result = await cancelManagedBooking(db, input.token, runtime);
     if (result.status === "cancelled") { scheduleBookingEmails(result.id); return reply({ status: "cancelled" }); }
     if (result.status === "pending") return reply({ error: "Cancellation is being finalized. Refresh this page shortly to check its status." }, 202);
+    if (result.status === "conflict") return reply({ error: "A time change is in progress. Check the booking again before cancelling." }, 409);
     if (result.status === "cutoff") return reply({ error: "Online cancellation is available until 24 hours before the call. Please contact GriffamDev for help." }, 409);
     return reply({ error: "This booking link is invalid or has expired." }, 404);
   } catch {

@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   check,
   integer,
@@ -159,6 +160,8 @@ export const calendarConnection = pgTable("calendar_connection", {
 // Holds are internal until meeting provisioning and confirmation are wired.
 export const bookingReservation = pgTable("booking_reservation", {
   id: text("id").primaryKey(),
+  revision: integer("revision").notNull().default(0),
+  replacementFor: text("replacement_for").references((): AnyPgColumn => bookingReservation.id),
   requestHash: text("request_hash").notNull(),
   name: text("name").notNull(),
   email: text("email").notNull(),
@@ -180,6 +183,7 @@ export const bookingReservation = pgTable("booking_reservation", {
   managementTokenExpiresAt: date("management_token_expires_at"),
   createdAt: date("created_at").notNull().defaultNow(),
 }, table => [
+  uniqueIndex("booking_one_active_replacement").on(table.replacementFor).where(sql`${table.status} <> 'cancelled'`),
   index("booking_reservation_email_created_idx").on(table.email, table.createdAt),
   uniqueIndex("booking_reservation_management_token_hash_idx").on(table.managementTokenHash),
   check("booking_reservation_status", sql`${table.status} in ('held', 'provisioning', 'needs_review', 'confirmed', 'cancellation_pending', 'cancelled')`),

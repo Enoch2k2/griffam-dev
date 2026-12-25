@@ -3,7 +3,9 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { createDatabase } from "../../src/server/db/connection";
-import { holdReservation, reservationBusy } from "../../src/server/booking/reservations";
+import { cancelOwnerBooking } from "../../src/server/booking/management";
+import { createBookingManagementToken } from "../../src/server/booking/management-token";
+import { holdReplacement, holdReservation, reservationBusy } from "../../src/server/booking/reservations";
 import { saveSettings } from "../../src/server/booking/settings";
 import { initialSettings, candidateSlots } from "../../src/features/booking/availability";
 const testURL = process.env.TEST_DATABASE_URL;
@@ -72,5 +74,65 @@ describe.skipIf(!testURL)("reservation concurrency", () => {
     for (const i of [0, 2, 4]) expect((await holdReservation(database.db, input(i), empty)).status).toBe("held");
     expect((await holdReservation(database.db, input(6), empty)).status).toBe("limited");
     await expect(database.pool.query("insert into booking_reservation (id, request_hash, name, email, time_zone, notes, starts_at, ends_at, occupied_until, status, expires_at, created_at) select $1, request_hash, name, email, time_zone, notes, starts_at, ends_at, occupied_until, status, expires_at, created_at from booking_reservation limit 1", [randomUUID()])).rejects.toMatchObject({ code: "23P01" });
+  });
+
+  async function confirmed() {
+    const booking = input();
+    const capability = createBookingManagementToken();
+    await holdReservation(database.db, booking, empty);
+    await database.pool.query(`update booking_reservation set status='confirmed', confirmed_at=now(),
+      zoom_meeting_id='123456789', zoom_join_url='https://zoom.us/j/123456789', google_event_id='event',
+      management_token_hash=$1, management_token_expires_at=ends_at where id=$2`, [capability.hash, booking.id]);
+    return {
+      owner: { ownerBookingId: booking.id }, client: { token: capability.token },
+      move: { revision: 0, requestId: randomUUID(), start: slots[4].start },
+    };
+  }
+
+  it("protects both slots and their buffers and replays the same move without extending it", async () => {
+    const { owner, client, move } = await confirmed();
+    const held = await holdReplacement(database.db, client, move, empty);
+    expect(held.status).toBe("held");
+    expect(await holdReplacement(database.db, client, move, empty)).toEqual({ ...held, status: "existing", state: "held" });
+    expect((await holdReplacement(database.db, owner, { ...move, start: slots[6].start }, empty)).status).toBe("conflict");
+    for (const i of [0, 1, 3, 4, 5]) expect((await holdReservation(database.db, input(i), empty)).status).toBe("unavailable");
+    await database.pool.query("update booking_reservation set expires_at=now()-interval '1 minute' where replacement_for is not null");
+    expect((await holdReservation(database.db, input(4), empty)).status).toBe("held");
+    expect((await database.pool.query("select status from booking_reservation where id=$1", [owner.ownerBookingId])).rows[0].status).toBe("confirmed");
+  });
+
+  it("rejects invalid capabilities, stale revisions, provider conflicts and late client requests", async () => {
+    const { owner, client, move } = await confirmed();
+    const fetchBusy = vi.fn(empty);
+    expect((await holdReplacement(database.db, { token: "X".repeat(43) }, move, fetchBusy)).status).toBe("invalid");
+    expect((await holdReplacement(database.db, client, { ...move, revision: 1 }, fetchBusy)).status).toBe("conflict");
+    expect(fetchBusy).not.toHaveBeenCalled();
+    expect((await holdReplacement(database.db, client, move, async () => [slots[4]])).status).toBe("unavailable");
+    await database.pool.query(`update booking_reservation set starts_at=now()+interval '2 hours',
+      ends_at=now()+interval '150 minutes', occupied_until=now()+interval '3 hours'`);
+    expect((await holdReplacement(database.db, client, move, empty)).status).toBe("cutoff");
+    expect((await holdReplacement(database.db, owner, move, empty)).status).toBe("held");
+  });
+
+  it("serializes two moves and prevents cancellation while a replacement is held", async () => {
+    const { owner, client, move } = await confirmed();
+    const results = await Promise.all([
+      holdReplacement(database.db, owner, move, empty),
+      holdReplacement(database.db, client, { ...move, requestId: randomUUID(), start: slots[6].start }, empty),
+    ]);
+    expect(results.map(r => r.status).sort()).toEqual(["conflict", "held"]);
+    const deps = { cancelCalendarEvent: vi.fn(), cancelZoomMeeting: vi.fn() };
+    expect((await cancelOwnerBooking(database.db, owner.ownerBookingId, {} as never, deps)).status).toBe("conflict");
+    expect(deps.cancelZoomMeeting).not.toHaveBeenCalled();
+    expect(deps.cancelCalendarEvent).not.toHaveBeenCalled();
+  });
+
+  it("allows only one winner when a new visitor and a move request the same time", async () => {
+    const { client, move } = await confirmed();
+    const results = await Promise.all([
+      holdReplacement(database.db, client, move, empty),
+      holdReservation(database.db, input(4), empty),
+    ]);
+    expect(results.map(r => r.status).sort()).toEqual(["held", "unavailable"]);
   });
 });

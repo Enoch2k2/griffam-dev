@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { desc, sql } from "drizzle-orm";
+import { desc, isNull, sql } from "drizzle-orm";
 import { getAdminAccess } from "@/server/auth/access";
 import { getDatabase } from "@/server/db";
 import { bookingReservation } from "@/server/db/schema";
@@ -16,7 +16,7 @@ async function Bookings() {
   if ((await getAdminAccess(await headers())).status !== "authorized") redirect("/admin/sign-in");
   const rows = await getDatabase().select({ id: bookingReservation.id, name: bookingReservation.name, email: bookingReservation.email, notes: bookingReservation.notes, startsAt: bookingReservation.startsAt, endsAt: bookingReservation.endsAt, timeZone: bookingReservation.timeZone, status: bookingReservation.status, provisioningAt: bookingReservation.provisioningAt, zoomMeetingId: bookingReservation.zoomMeetingId, zoomJoinUrl: bookingReservation.zoomJoinUrl, googleEventId: bookingReservation.googleEventId, lastError: bookingReservation.lastError,
     recoverable: sql<boolean>`${bookingReservation.status} = 'needs_review' or (${bookingReservation.status} = 'provisioning' and ${bookingReservation.provisioningAt} < clock_timestamp() - interval '5 minutes')`,
-  }).from(bookingReservation).orderBy(desc(bookingReservation.createdAt)).limit(50);
+  }).from(bookingReservation).where(isNull(bookingReservation.replacementFor)).orderBy(desc(bookingReservation.createdAt)).limit(50);
   return <div className="shell"><main id="main"><section className="page-section">
     <Link href="/admin">← Administration</Link><p className="eyebrow">Owner bookings</p><h1>Discovery calls.</h1>
     <p className="lead">Your latest 50 booking requests. Only confirmed calls are ready to join.</p>

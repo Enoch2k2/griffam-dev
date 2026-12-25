@@ -1,0 +1,4 @@
+ALTER TABLE "booking_reservation" ADD COLUMN "revision" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "booking_reservation" ADD COLUMN "replacement_for" text;--> statement-breakpoint
+ALTER TABLE "booking_reservation" ADD CONSTRAINT "booking_reservation_replacement_for_booking_reservation_id_fk" FOREIGN KEY ("replacement_for") REFERENCES "public"."booking_reservation"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "booking_one_active_replacement" ON "booking_reservation" USING btree ("replacement_for") WHERE "booking_reservation"."status" <> 'cancelled';
