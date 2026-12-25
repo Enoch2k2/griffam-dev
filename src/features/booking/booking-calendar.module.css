@@ -153,6 +153,9 @@
 .bookingEmptySelection { max-width: 28rem; }
 .bookingEmptySelection p:last-child { color: var(--muted); line-height: 1.6; }
 
+@container (max-width: 700px) {
+  .bookingCalendarLayout { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 760px) {
   .bookingCalendarLayout { grid-template-columns: 1fr; }
 }

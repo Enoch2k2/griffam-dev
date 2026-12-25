@@ -4,7 +4,9 @@ The internal reservation step is implemented in `holdReplacement`. Migration
 0012 links a temporary replacement to the confirmed reservation and permits
 one active replacement per booking. A hold expires after ten minutes, leaving
 the original appointment intact. The booking list hides these internal rows.
-No public route starts a move yet.
+The client submits a private token to `/api/booking/reschedule`. The owner
+uses `/api/admin/bookings/reschedule` with an authenticated session. Both
+routes accept same-origin POST requests only.
 
 The server entry point is `rescheduleBooking`. Supply the original actor and
 unchanged request to retry. An authenticated owner can recover a move using
@@ -15,9 +17,19 @@ A `needs_review` row records the last unverified step in `last_error`.
 Both times stay blocked until completion. Never release a move using ordinary
 booking recovery. Only a completed operation carries `move_completed`.
 
-Before exposing controls, verify the Zoom update permission in
-[provider setup](../booking-providers.md). Add owner visibility for pending
-operations and a retry action. Automatic rollback is not implemented.
+For setup, see the Zoom update permission in [provider setup](../booking-providers.md).
+The owner can review pending changes under **Admin → Bookings** and select
+**Check time change** to retry. A client can reopen their current management
+link to resume a pending move. Automatic rollback is not implemented.
+
+## Controlled launch check
+
+1. Use a test booking and choose a new time. Select **Keep current time** and
+   verify the original invitation is unchanged.
+2. Confirm the move from the client link. Check both emails, the updated
+   invitation, the unchanged Zoom link and availability for both slots.
+3. Move the call again as owner. Verify the old client link has expired,
+   then cancel through the new link and verify cleanup in both providers.
 
 ## Client and owner journey
 
@@ -28,7 +40,7 @@ Show the selected local time as well if the visitor chose another zone.
 Only **Confirm new time** submits a change. **Keep current time** leaves the
 booking and its reminders intact.
 
-Proposed policy for review: clients need at least 24 hours before the original
+Clients need at least 24 hours before the original
 call. Owners may move an upcoming call inside that cutoff. Both choose a new
 slot with 24 hours’ notice, within the existing 30-day horizon, with the same
 30-minute duration and 30-minute buffer. Pending changes can be checked again

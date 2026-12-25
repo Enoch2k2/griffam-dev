@@ -16,6 +16,7 @@ import styles from "./booking-calendar.module.css";
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 type Props = {
+  slotAction?: string;
   slotsByDate: SlotsByDate;
   selectedDate: string | null;
   visibleMonth: string;
@@ -27,7 +28,7 @@ type Props = {
   onMonthChange: (month: string) => void;
 };
 
-export function BookingCalendar({ slotsByDate, selectedDate, visibleMonth, timeZone, bookingEnabled, today, onSelectDate, onSelectSlot, onMonthChange }: Props) {
+export function BookingCalendar({ slotAction = "Book", slotsByDate, selectedDate, visibleMonth, timeZone, bookingEnabled, today, onSelectDate, onSelectSlot, onMonthChange }: Props) {
   const titleId = useId();
   const dates = Object.keys(slotsByDate).sort();
   const firstMonth = monthKey(dates[0]);
@@ -91,7 +92,7 @@ export function BookingCalendar({ slotsByDate, selectedDate, visibleMonth, timeZ
         <ul className={styles.bookingTimeList}>{activeSlots.map(slot => {
           const start = time.format(new Date(slot.start));
           const end = time.format(new Date(slot.end));
-          return <li key={slot.start}>{bookingEnabled ? <button className={styles.bookingTimeButton} type="button" aria-label={`Book ${fullDateLabel(activeDate)}, ${start} to ${end} in ${timeZone.replaceAll("_", " ")}`} onClick={() => onSelectSlot(slot)}>{start}<span aria-hidden="true"> – </span>{end}</button> : <span className={styles.bookingBrowseTime}><time dateTime={slot.start}>{start}</time><span aria-hidden="true"> – </span><time dateTime={slot.end}>{end}</time></span>}</li>;
+          return <li key={slot.start}>{bookingEnabled ? <button className={styles.bookingTimeButton} type="button" aria-label={`${slotAction} ${fullDateLabel(activeDate)}, ${start} to ${end} in ${timeZone.replaceAll("_", " ")}`} onClick={() => onSelectSlot(slot)}>{start}<span aria-hidden="true"> – </span>{end}</button> : <span className={styles.bookingBrowseTime}><time dateTime={slot.start}>{start}</time><span aria-hidden="true"> – </span><time dateTime={slot.end}>{end}</time></span>}</li>;
         })}</ul>
       </> : <div className={styles.bookingEmptySelection}>
         <p className={styles.bookingPanelKicker}>Available times</p>
