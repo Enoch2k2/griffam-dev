@@ -1,0 +1,22 @@
+.panel {
+  margin-block: 1.25rem;
+  padding-block: 1.25rem;
+  border-block: 1px solid var(--line);
+  container-type: inline-size;
+}
+.compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+}
+.compare > div {
+  background: var(--featured-surface);
+  padding: 1rem;
+  border-radius: .8rem;
+  border: 1px solid var(--line);
+}
+.compare > div:last-child { border-color: var(--focus); }
+.compare p { margin: .4rem 0; }
+.compare small { color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1rem; align-items: center; }
+
